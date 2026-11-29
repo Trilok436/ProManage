@@ -61,8 +61,9 @@ const ProjectAnalytics = ({ projectId }) => {
       if (t.status === "TODO") stats.todo++;
 
       // ✅ Overdue
-      const due = t.dueDate ? new Date(t.dueDate) : null;
-      if (due && due < now && t.status !== "DONE") {
+      const due = t.dueDate ? new Date(`${t.dueDate}T00:00:00`) : null;
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (due && due < todayStart && t.status !== "DONE") {
         stats.overdue++;
       }
 

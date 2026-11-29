@@ -2,27 +2,45 @@ import { useState } from "react";
 import { Mail, UserPlus } from "lucide-react";
 import { useSelector } from "react-redux";
 import { useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import { api } from "../hooks/useAxios";
 
 const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
-
     const [searchParams] = useSearchParams();
-
     const id = searchParams.get('id');
 
     const currentWorkspace = useSelector((state) => state.workspace?.currentWorkspace || null);
 
-    const project = currentWorkspace?.projects.find((p) => p.id === id);
-    const projectMembersEmails = project?.members.map((member) => member.user.email);
+    const project = (currentWorkspace?.projects || []).find((p) => p.id === Number(id));
+    const projectMembersEmails = (project?.members || []).map((member) => member.user?.email);
 
     const [email, setEmail] = useState('');
     const [isAdding, setIsAdding] = useState(false);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
+        if (!email || !currentWorkspace?.id) return;
+        setIsAdding(true);
+        try {
+            await api.post(`/workspaces/${currentWorkspace.id}/invite`, {
+                email,
+                role: "MEMBER",
+            });
+            toast.success(`Invitation sent to ${email}`);
+            setEmail('');
+            setIsDialogOpen(false);
+        } catch (err) {
+            toast.error(err.response?.data?.message || "Failed to add member");
+        } finally {
+            setIsAdding(false);
+        }
     };
 
     if (!isDialogOpen) return null;
+
+    const availableMembers = (currentWorkspace?.members || []).filter(
+        (member) => member.user?.email && !projectMembersEmails.includes(member.user.email)
+    );
 
     return (
         <div className="fixed inset-0 bg-black/20 dark:bg-black/50 backdrop-blur flex items-center justify-center z-50">
@@ -32,7 +50,7 @@ const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
                     <h2 className="text-xl font-bold flex items-center gap-2">
                         <UserPlus className="size-5 text-zinc-900 dark:text-zinc-200" /> Add Member to Project
                     </h2>
-                    {currentWorkspace && (
+                    {currentWorkspace && project && (
                         <p className="text-sm text-zinc-700 dark:text-zinc-400">
                             Adding to Project: <span className="text-blue-600 dark:text-blue-400">{project.name}</span>
                         </p>
@@ -48,14 +66,11 @@ const AddProjectMember = ({ isDialogOpen, setIsDialogOpen }) => {
                         </label>
                         <div className="relative">
                             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400 w-4 h-4" />
-                            {/* List All non project members from current workspace */}
                             <select value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 mt-1 w-full rounded border border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-200 text-sm placeholder-zinc-400 dark:placeholder-zinc-500 py-2 focus:outline-none focus:border-blue-500" required >
                                 <option value="">Select a member</option>
-                                {currentWorkspace?.members
-                                    .filter((member) => !projectMembersEmails.includes(member.user.email))
-                                    .map((member) => (
-                                        <option key={member.user.id} value={member.user.email}> {member.user.email} </option>
-                                    ))}
+                                {availableMembers.map((member) => (
+                                    <option key={member.user.id} value={member.user.email}> {member.user.email} </option>
+                                ))}
                             </select>
                         </div>
                     </div>

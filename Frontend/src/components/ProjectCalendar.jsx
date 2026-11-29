@@ -3,6 +3,7 @@ import {
   format,
   isSameDay,
   isBefore,
+  startOfDay,
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
@@ -36,28 +37,29 @@ const ProjectCalendar = ({ tasks = [] }) => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [currentMonth, setCurrentMonth] = useState(new Date());
 
-  const today = new Date();
+  const todayStart = startOfDay(new Date());
 
-  // Fix: Use dueDate (camelCase) and wrap in new Date()
+  const parseDueDate = (dueDate) => new Date(`${dueDate}T00:00:00`);
+
   const getTasksForDate = (date) =>
     tasks.filter(
-      (task) => task.dueDate && isSameDay(new Date(task.dueDate), date),
+      (task) => task.dueDate && isSameDay(parseDueDate(task.dueDate), date),
     );
 
   const upcomingTasks = tasks
     .filter(
       (task) =>
         task.dueDate &&
-        !isBefore(new Date(task.dueDate), today) &&
+        !isBefore(parseDueDate(task.dueDate), todayStart) &&
         task.status !== "DONE",
     )
-    .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))
+    .sort((a, b) => parseDueDate(a.dueDate) - parseDueDate(b.dueDate))
     .slice(0, 5);
 
   const overdueTasks = tasks.filter(
     (task) =>
       task.dueDate &&
-      isBefore(new Date(task.dueDate), today) &&
+      isBefore(parseDueDate(task.dueDate), todayStart) &&
       task.status !== "DONE",
   );
 
@@ -106,7 +108,7 @@ const ProjectCalendar = ({ tasks = [] }) => {
               const isSelected = isSameDay(day, selectedDate);
               const hasOverdue = dayTasks.some(
                 (t) =>
-                  t.status !== "DONE" && isBefore(new Date(t.dueDate), today),
+                  t.status !== "DONE" && isBefore(parseDueDate(t.dueDate), todayStart),
               );
 
               return (
@@ -149,7 +151,7 @@ const ProjectCalendar = ({ tasks = [] }) => {
                       {task.title}
                     </h4>
                     <span
-                      className={`px-2 py-0.5 rounded text-xs font-bold ${typeColors[task.type]}`}
+                      className={`px-2 py-0.5 rounded text-xs font-bold ${typeColors[task.type] || ""}`}
                     >
                       {task.type}
                     </span>
@@ -194,13 +196,13 @@ const ProjectCalendar = ({ tasks = [] }) => {
                       {task.title}
                     </span>
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded ${typeColors[task.type]}`}
+                      className={`text-[10px] px-1.5 py-0.5 rounded ${typeColors[task.type] || ""}`}
                     >
                       {task.type}
                     </span>
                   </div>
                   <p className="text-xs text-zinc-500">
-                    {format(new Date(task.dueDate), "MMM d")}
+                    {format(parseDueDate(task.dueDate), "MMM d")}
                   </p>
                 </div>
               ))}
@@ -226,7 +228,7 @@ const ProjectCalendar = ({ tasks = [] }) => {
                     </span>
                   </div>
                   <p className="text-xs text-red-600 font-semibold">
-                    Due {format(new Date(task.dueDate), "MMM d")}
+                    Due {format(parseDueDate(task.dueDate), "MMM d")}
                   </p>
                 </div>
               ))}

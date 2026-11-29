@@ -5,25 +5,23 @@ import ProjectOverview from "../components/ProjectOverview";
 import RecentActivity from "../components/RecentActivity";
 import TasksSummary from "../components/TasksSummary";
 import CreateProjectDialog from "../components/CreateProjectDialog";
-import { useUser } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 
 const Dashboard = () => {
-  const { user, isLoaded } = useUser(); // <--- Get real user data
+  const { user, isLoaded } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  if (!isLoaded) return null; // Wait for Clerk to load
+  if (!isLoaded) return null;
 
   return (
     <div className="max-w-6xl mx-auto">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 ">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-white mb-1">
-            {" "}
-            Welcome back, {user?.fullName || "User"}{" "}
+            Welcome back, {user?.name || "User"}
           </h1>
           <p className="text-gray-500 dark:text-zinc-400 text-sm">
-            {" "}
-            Here's what's happening with your projects today{" "}
+            Here&apos;s what&apos;s happening with your projects today
           </p>
         </div>
 

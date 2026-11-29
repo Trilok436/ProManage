@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Calendar as CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
-import { useEffect } from "react";
 import { api } from "../hooks/useAxios";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import toast from "react-hot-toast";
+import { fetchTasksByProject } from "../features/taskSlice";
+
 export default function CreateTaskDialog({
   showCreateTask,
   setShowCreateTask,
   projectId,
 }) {
+  const dispatch = useDispatch();
   const currentWorkspace = useSelector(
     (state) => state.workspace.currentWorkspace,
   );
@@ -17,13 +20,13 @@ export default function CreateTaskDialog({
   const [teamMembers, setTeamMembers] = useState([]);
 
   useEffect(() => {
-    if (!currentWorkspace) return;
+    if (!currentWorkspace?.id) return;
 
     api
       .get(`/workspaces/${currentWorkspace.id}/members`)
       .then((res) => setTeamMembers(res.data))
       .catch((err) => console.error(err));
-  }, [currentWorkspace]);
+  }, [currentWorkspace?.id]);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -43,20 +46,20 @@ export default function CreateTaskDialog({
       const payload = {
         title: formData.title,
         description: formData.description,
-        projectId: Number(projectId), // Ensure this is a number
+        projectId: Number(projectId),
         assigneeId: formData.assigneeId ? Number(formData.assigneeId) : null,
         priority: formData.priority,
         status: formData.status,
-        type: formData.type, // Added missing type!
+        type: formData.type,
         dueDate: formData.due_date || null,
       };
 
-      console.log("Sending Payload:", payload); // Debug this!
-
       await api.post("/tasks", payload);
+      await dispatch(fetchTasksByProject(projectId));
+      toast.success("Task created successfully!");
       setShowCreateTask(false);
     } catch (err) {
-      console.error("Task Creation Error:", err.response?.data || err.message);
+      toast.error(err.response?.data?.message || "Failed to create task");
     } finally {
       setIsSubmitting(false);
     }
@@ -147,8 +150,8 @@ export default function CreateTaskDialog({
               >
                 <option value="">Unassigned</option>
                 {teamMembers.map((member) => (
-                  <option key={member?.user.id} value={member?.user.id}>
-                    {member?.user.email}
+                  <option key={member?.user?.id} value={member?.user?.id}>
+                    {member?.user?.email}
                   </option>
                 ))}
               </select>
@@ -206,7 +209,7 @@ export default function CreateTaskDialog({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="rounded px-5 py-2 text-sm bg-gradient-to-br from-blue-500 to-blue-600 hover:opacity-90 text-white dark:text-zinc-200 transition"
+              className="rounded px-5 py-2 text-sm bg-gradient-to-br from-blue-500 to-blue-600 hover:opacity-90 text-white dark:text-zinc-200 transition disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create Task"}
             </button>

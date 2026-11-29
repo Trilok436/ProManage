@@ -1,6 +1,7 @@
 package com.ProManage.ProManage.Service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -10,22 +11,25 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
 
-import java.util.Map;
-
 @Service
+@RequiredArgsConstructor
 public class InngestService {
-    @Value("${inngest.event.key}")
-private String eventKey;
+
+    @Value("${inngest.event.key:}")
+    private String eventKey;
+
+    private final ObjectMapper objectMapper;
 
     public void sendEvent(String eventName, Map<String, Object> data) {
+        if (eventKey == null || eventKey.isBlank()) {
+            return;
+        }
 
         try {
-            String body = """
-            {
-              "name": "%s",
-              "data": %s
-            }
-            """.formatted(eventName, new ObjectMapper().writeValueAsString(data));
+            String body = objectMapper.writeValueAsString(Map.of(
+                    "name", eventName,
+                    "data", data
+            ));
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.inngest.com/e/" + eventKey))
@@ -34,10 +38,8 @@ private String eventKey;
                     .build();
 
             HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-            System.out.println("event is sent to inngest");
-
         } catch (Exception e) {
-            e.printStackTrace();
+            System.err.println("Failed to send Inngest event (" + eventName + "): " + e.getMessage());
         }
     }
 }

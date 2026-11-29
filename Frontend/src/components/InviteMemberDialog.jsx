@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Mail, UserPlus } from "lucide-react";
 import { api } from "../hooks/useAxios";
 import { useSelector } from "react-redux";
+import toast from "react-hot-toast";
 
 const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
   const currentWorkspace = useSelector(
@@ -10,7 +11,7 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
-    role: "org:member",
+    role: "MEMBER",
   });
 
   const handleSubmit = async (e) => {
@@ -19,11 +20,11 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
 
     try {
       await api.post(`/workspaces/${currentWorkspace.id}/invite`, formData);
-
+      toast.success(`Invitation sent to ${formData.email}`);
       setIsDialogOpen(false);
-      setFormData({ email: "", role: "org:member" });
+      setFormData({ email: "", role: "MEMBER" });
     } catch (err) {
-      console.error(err);
+      toast.error(err.response?.data?.message || "Failed to send invitation");
     } finally {
       setIsSubmitting(false);
     }
@@ -87,8 +88,8 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
               }
               className="w-full rounded border border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-200 py-2 px-3 mt-1 focus:outline-none focus:border-blue-500 text-sm"
             >
-              <option value="org:member">Member</option>
-              <option value="org:admin">Admin</option>
+              <option value="MEMBER">Member</option>
+              <option value="ADMIN">Admin</option>
             </select>
           </div>
 

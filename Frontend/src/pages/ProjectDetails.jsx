@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { api } from "../hooks/useAxios";
+import { fetchTasksByProject } from "../features/taskSlice";
 import {
   ArrowLeftIcon,
   PlusIcon,
@@ -22,9 +24,11 @@ export default function ProjectDetail() {
   const id = searchParams.get("id");
 
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const tasks = useSelector((state) => state.task.tasks);
 
   const [project, setProject] = useState(null);
-  const [tasks, setTasks] = useState([]);
+  const [loadingProject, setLoadingProject] = useState(true);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [activeTab, setActiveTab] = useState(tab || "tasks");
   const [workspaceMembers, setWorkspaceMembers] = useState([]);
@@ -33,12 +37,11 @@ export default function ProjectDetail() {
     if (!id) return;
 
     const loadData = async () => {
+      setLoadingProject(true);
       try {
-        // 1. Get Project
         const projectRes = await api.get(`/projects/${id}`);
         setProject(projectRes.data);
 
-        // 2. Get Workspace Members (This is where the count comes from)
         if (projectRes.data.workspace?.id) {
           const membersRes = await api.get(
             `/workspaces/${projectRes.data.workspace.id}/members`,
@@ -46,16 +49,17 @@ export default function ProjectDetail() {
           setWorkspaceMembers(membersRes.data);
         }
 
-        // 3. Get Tasks
-        const tasksRes = await api.get(`/tasks/project/${id}`);
-        setTasks(tasksRes.data);
+        await dispatch(fetchTasksByProject(id));
       } catch (err) {
-        console.error("Error loading dashboard data:", err);
+        console.error("Error loading project data:", err);
+        setProject(null);
+      } finally {
+        setLoadingProject(false);
       }
     };
 
     loadData();
-  }, [id]);
+  }, [id, dispatch]);
 
   useEffect(() => {
     if (tab) setActiveTab(tab);
@@ -70,6 +74,14 @@ export default function ProjectDetail() {
     COMPLETED: "bg-blue-200 text-blue-900 dark:bg-blue-500 dark:text-blue-900",
     CANCELLED: "bg-red-200 text-red-900 dark:bg-red-500 dark:text-red-900",
   };
+
+  if (loadingProject) {
+    return (
+      <div className="p-6 text-center text-zinc-500 dark:text-zinc-400">
+        Loading project...
+      </div>
+    );
+  }
 
   if (!project) {
     return (
@@ -99,9 +111,9 @@ export default function ProjectDetail() {
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-medium">{project.name}</h1>
             <span
-              className={`px-2 py-1 rounded text-xs capitalize ${statusColors[project.status]}`}
+              className={`px-2 py-1 rounded text-xs capitalize ${statusColors[project.status] || ""}`}
             >
-              {project.status.replace("_", " ")}
+              {project.status?.replace("_", " ")}
             </span>
           </div>
         </div>
@@ -184,7 +196,7 @@ export default function ProjectDetail() {
         <div className="mt-6">
           {activeTab === "tasks" && (
             <div className=" dark:bg-zinc-900/40 rounded max-w-6xl">
-              <ProjectTasks tasks={tasks} />
+              <ProjectTasks tasks={tasks} projectId={id} />
             </div>
           )}
           {activeTab === "analytics" && (

@@ -2,78 +2,66 @@ package com.ProManage.ProManage.Controller;
 
 import com.ProManage.ProManage.Entity.WorkspaceInvitation;
 import com.ProManage.ProManage.Enums.InvitaionStatus;
+import com.ProManage.ProManage.Security.CustomUserDetails;
+import com.ProManage.ProManage.Security.WorkspaceAuthorizationService;
+import com.ProManage.ProManage.Service.InngestService;
 import com.ProManage.ProManage.Service.WorkspaceInviteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
 
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.HttpEntity;
-
-import java.security.Principal;
 import java.util.Map;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/workspaces")
 @RequiredArgsConstructor
 public class WorkspaceInviteController {
     private final WorkspaceInviteService service;
-    private final RestTemplate restTemplate;
+    private final InngestService inngestService;
+    private final WorkspaceAuthorizationService authz;
+
     @PostMapping("/{id}/invite")
-    public void invite(@PathVariable Long id,
-                       @RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> invite(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        authz.requireAdmin(id, principal);
 
-        var invitation = service.invite(
-                id,
-                body.get("email"),
-                body.get("role")
-        );
+        String email = body.get("email");
+        String role = body.get("role");
 
-        // 🔥 Call Inngest here with invitation.getId()
-        String inngestUrl = "https://inn.gs/e/YVyA6r6SlJHN3TENxNhFNMQzTRWrX5pntb7n6xKqbcmetVOwW0EOawoymaw1SiWxOqW0RhYcHJnmtdmF2DeOrQ";
+        WorkspaceInvitation invitation = service.invite(id, email, role);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        Map<String, Object> event = Map.of(
-                "name", "workspace/invite",
-                "data", Map.of(
+        inngestService.sendEvent(
+                "workspace/invite",
+                Map.of(
                         "inviteId", invitation.getId(),
-                        "email", body.get("email"),
+                        "email", invitation.getEmail(),
                         "workspaceId", id
                 )
         );
-        List<Map<String, Object>> payload = List.of(event);
-        HttpEntity<List<Map<String, Object>>> request = new HttpEntity<>(payload, headers);
-    try {
-        restTemplate.postForObject(inngestUrl, request, String.class);
-        System.out.println("Event sent to inngest local");
-    }catch (Exception e){
-        System.out.println("failed to send to inngest" + e.getMessage());
-    }
-        }
-    @PostMapping("/invites/{inviteId}/accept")
-    public ResponseEntity<?> acceptInvite(@PathVariable Long inviteId, Principal principal) {
-        // 1. Get the Clerk ID from the authenticated principal
-        // principal.getName() usually returns the 'sub' claim (the Clerk ID)
-        String clerkId = principal.getName();
 
-        // 2. Find the invite
+        return ResponseEntity.ok(Map.of(
+                "message", "Invitation sent",
+                "inviteId", invitation.getId()
+        ));
+    }
+
+    @PostMapping("/invites/{inviteId}/accept")
+    public ResponseEntity<Map<String, String>> acceptInvite(
+            @PathVariable Long inviteId,
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
         WorkspaceInvitation invite = service.getInviteById(inviteId);
 
         if (invite.getStatus() == InvitaionStatus.ACCEPTED) {
-            return ResponseEntity.badRequest().body("Invitation already used.");
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Invitation already used."));
         }
 
-        try {
-            // 3. Pass both the invite AND the clerkId to the service
-            service.completeInvitation(invite, clerkId);
-            return ResponseEntity.ok().build();
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(e.getMessage());
-        }
+        service.completeInvitation(invite, principal.getId());
+        return ResponseEntity.ok(Map.of("message", "Joined workspace successfully"));
     }
 }

@@ -1,37 +1,52 @@
 import { useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useDispatch } from "react-redux";
 import { api } from "../hooks/useAxios";
+import { setWorkspaces, setCurrentWorkspace } from "../features/workspaceSlice";
 import toast from "react-hot-toast";
 
 const JoinWorkspace = () => {
   const { inviteId } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   useEffect(() => {
     const acceptInvite = async () => {
       if (!inviteId) return;
 
       try {
-        // Small delay ensures Spring Boot has finished the /users/sync transaction
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await api.post(`/workspaces/invites/${inviteId}/accept`);
 
-        const response = await api.post(
-          `/workspaces/invites/${inviteId}/accept`,
-        );
-        console.log("Join Response:", response.data); // LOG THIS
+        const res = await api.get("/workspaces");
+        dispatch(setWorkspaces(res.data));
+        if (res.data.length > 0) {
+          const latestWs = res.data[res.data.length - 1];
+          const [projectsRes, membersRes] = await Promise.all([
+            api.get(`/projects/workspace/${latestWs.id}`),
+            api.get(`/workspaces/${latestWs.id}/members`),
+          ]);
+          dispatch(
+            setCurrentWorkspace({
+              ...latestWs,
+              projects: projectsRes.data,
+              members: membersRes.data,
+            }),
+          );
+        }
+
         toast.success("Joined workspace successfully!");
-        navigate("/");
+        navigate("/", { replace: true });
       } catch (err) {
-        console.error("Join Error:", err.response?.data || err.message); // LOG THIS
         toast.error(
-          "Failed to join: " + (err.response?.data?.message || "Expired"),
+          "Failed to join: " + (err.response?.data?.message || "Invalid or expired invitation"),
         );
-        navigate("/");
+        navigate("/", { replace: true });
       }
     };
     acceptInvite();
-  }, [inviteId, navigate]);
+  }, [inviteId, navigate, dispatch]);
 
   return <div className="p-10 text-center">Joining workspace...</div>;
 };
+
 export default JoinWorkspace;

@@ -41,7 +41,25 @@ const priorityTexts = {
   },
 };
 
-const ProjectTasks = ({ tasks }) => {
+const AssigneeAvatar = ({ assignee }) => {
+  if (!assignee) return null;
+  if (assignee.avatarUrl) {
+    return (
+      <img
+        src={assignee.avatarUrl}
+        className="size-5 rounded-full object-cover"
+        alt={assignee.name || "avatar"}
+      />
+    );
+  }
+  return (
+    <div className="size-5 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-[10px] font-medium">
+      {assignee.name?.[0]?.toUpperCase() || "U"}
+    </div>
+  );
+};
+
+const ProjectTasks = ({ tasks = [], projectId }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [selectedTasks, setSelectedTasks] = useState([]);
@@ -79,22 +97,19 @@ const ProjectTasks = ({ tasks }) => {
   const handleStatusChange = (taskId, newStatus) => {
     if (!tasks || tasks.length === 0) return;
 
-    toast.loading("Updating status...");
+    const loadingToast = toast.loading("Updating status...");
     dispatch(
       updateTaskStatus({
         taskId,
         status: newStatus,
-        projectId: tasks[0].projectId || tasks[0].project?.id,
       }),
     )
       .unwrap()
       .then(() => {
-        toast.dismissAll();
-        toast.success("Task status updated");
+        toast.success("Task status updated", { id: loadingToast });
       })
       .catch((err) => {
-        toast.dismissAll();
-        toast.error(err?.message || "Failed to update status");
+        toast.error(err || "Failed to update status", { id: loadingToast });
       });
   };
 
@@ -104,25 +119,28 @@ const ProjectTasks = ({ tasks }) => {
     );
     if (!confirm) return;
 
-    toast.loading("Deleting tasks...");
+    const resolvedProjectId =
+      projectId || tasks[0]?.project?.id || tasks[0]?.projectId;
+    const loadingToast = toast.loading("Deleting tasks...");
 
     dispatch(
       deleteTasks({
         ids: selectedTasks,
-        projectId: tasks[0].projectId,
+        projectId: resolvedProjectId,
       }),
     )
       .unwrap()
       .then(() => {
-        toast.dismissAll();
-        toast.success("Tasks deleted");
+        toast.success("Tasks deleted", { id: loadingToast });
         setSelectedTasks([]);
       })
       .catch((err) => {
-        toast.dismissAll();
-        toast.error(err?.message || "Failed to delete tasks");
+        toast.error(err || "Failed to delete tasks", { id: loadingToast });
       });
   };
+
+  const allFilteredSelected =
+    filteredTasks.length > 0 && selectedTasks.length === filteredTasks.length;
 
   return (
     <div>
@@ -159,6 +177,7 @@ const ProjectTasks = ({ tasks }) => {
             <select
               key={name}
               name={name}
+              value={filters[name]}
               onChange={handleFilterChange}
               className=" border not-dark:bg-white border-zinc-300 dark:border-zinc-800 outline-none px-3 py-1 rounded text-sm text-zinc-900 dark:text-zinc-200"
             >
@@ -209,11 +228,11 @@ const ProjectTasks = ({ tasks }) => {
                   <th className="pl-2 pr-1">
                     <input
                       onChange={() =>
-                        selectedTasks.length > 1
+                        allFilteredSelected
                           ? setSelectedTasks([])
-                          : setSelectedTasks(tasks.map((t) => t.id))
+                          : setSelectedTasks(filteredTasks.map((t) => t.id))
                       }
-                      checked={selectedTasks.length === tasks.length}
+                      checked={allFilteredSelected}
                       type="checkbox"
                       className="size-3 accent-zinc-600 dark:accent-zinc-500"
                     />
@@ -237,8 +256,7 @@ const ProjectTasks = ({ tasks }) => {
                       <tr
                         key={task.id}
                         onClick={() => {
-                          // We check both nested project object and direct projectId field
-                          const pId = task.project?.id || task.projectId;
+                          const pId = task.project?.id || task.projectId || projectId;
                           if (pId) {
                             navigate(
                               `/taskDetails?projectId=${pId}&taskId=${task.id}`,
@@ -303,11 +321,7 @@ const ProjectTasks = ({ tasks }) => {
                         </td>
                         <td className="px-4 py-2">
                           <div className="flex items-center gap-2">
-                            <img
-                              src={task.assignee?.image}
-                              className="size-5 rounded-full"
-                              alt="avatar"
-                            />
+                            <AssigneeAvatar assignee={task.assignee} />
                             {task.assignee?.name || "-"}
                           </div>
                         </td>
@@ -399,11 +413,7 @@ const ProjectTasks = ({ tasks }) => {
                     </div>
 
                     <div className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-                      <img
-                        src={task.assignee?.image}
-                        className="size-5 rounded-full"
-                        alt="avatar"
-                      />
+                      <AssigneeAvatar assignee={task.assignee} />
                       {task.assignee?.name || "-"}
                     </div>
 

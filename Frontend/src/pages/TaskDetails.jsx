@@ -1,80 +1,73 @@
 import { format } from "date-fns";
 import { api } from "../hooks/useAxios";
 import toast from "react-hot-toast";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CalendarIcon, MessageCircle, PenIcon } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
+
+const UserAvatar = ({ user }) => {
+  if (user?.avatarUrl) {
+    return (
+      <img
+        src={user.avatarUrl}
+        alt={user.name || "avatar"}
+        className="size-5 rounded-full object-cover"
+      />
+    );
+  }
+  return (
+    <div className="size-5 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-[10px] font-medium">
+      {user?.name?.[0]?.toUpperCase() || "U"}
+    </div>
+  );
+};
 
 const TaskDetails = () => {
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("projectId");
   const taskId = searchParams.get("taskId");
-  const { user: clerkUser } = useUser();
-  const user = { id: "user_1" };
+  const { user: currentUser } = useAuth();
   const [task, setTask] = useState(null);
   const [project, setProject] = useState(null);
   const [comments, setComments] = useState([]);
   const [newComment, setNewComment] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const fetchComments = async () => {
-    if (!taskId) return; // Guard clause
+  const fetchComments = useCallback(async () => {
+    if (!taskId) return;
     try {
       const res = await api.get(`/comments/task/${taskId}`);
       setComments(res.data);
     } catch (err) {
       console.error("Fetch Comments Error:", err);
     }
-  };
-
-  const fetchTaskDetails = async () => {
-    setLoading(true);
-    try {
-      // 1. Get tasks of this project
-      const tasksRes = await api.get(`/tasks/project/${projectId}`);
-      const foundTask = tasksRes.data.find((t) => t.id === Number(taskId));
-
-      setTask(foundTask);
-
-      // 2. Get project directly by id
-      const projectRes = await api.get(`/projects/${projectId}`);
-      setProject(projectRes.data);
-    } catch (err) {
-      console.error(err);
-    }
-    setLoading(false);
-  };
-
-  const handleAddComment = async () => {
-    if (!newComment.trim() || !clerkUser) {
-      toast.error("You must be logged in to comment");
-      return;
-    }
-
-    try {
-      toast.loading("Adding comment...");
-
-      await api.post("/comments", {
-        taskId: taskId,
-        content: newComment,
-        clerkId: clerkUser.id, // <--- Sending the real ID from Clerk
-      });
-
-      setNewComment("");
-      await fetchComments(); // Reload the list immediately
-
-      toast.dismiss();
-      toast.success("Comment added.");
-    } catch (error) {
-      toast.dismiss();
-      console.error(error);
-      toast.error("Failed to post comment");
-    }
-  };
-  useEffect(() => {
-    fetchTaskDetails();
   }, [taskId]);
+
+  useEffect(() => {
+    const fetchTaskDetails = async () => {
+      if (!projectId || !taskId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const [tasksRes, projectRes] = await Promise.all([
+          api.get(`/tasks/project/${projectId}`),
+          api.get(`/projects/${projectId}`),
+        ]);
+        const foundTask = tasksRes.data.find((t) => t.id === Number(taskId));
+        setTask(foundTask || null);
+        setProject(projectRes.data);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTaskDetails();
+  }, [projectId, taskId]);
 
   useEffect(() => {
     if (taskId && task) {
@@ -84,7 +77,34 @@ const TaskDetails = () => {
       }, 10000);
       return () => clearInterval(interval);
     }
-  }, [taskId, task]);
+  }, [taskId, task, fetchComments]);
+
+  const handleAddComment = async () => {
+    if (!currentUser) {
+      toast.error("You must be logged in to comment");
+      return;
+    }
+    if (!newComment.trim()) {
+      toast.error("Comment cannot be empty");
+      return;
+    }
+
+    const loadingToast = toast.loading("Adding comment...");
+    try {
+      await api.post("/comments", {
+        taskId: Number(taskId),
+        content: newComment,
+      });
+
+      setNewComment("");
+      await fetchComments();
+      toast.success("Comment added.", { id: loadingToast });
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to post comment", {
+        id: loadingToast,
+      });
+    }
+  };
 
   if (loading)
     return (
@@ -99,7 +119,7 @@ const TaskDetails = () => {
     <div className="flex flex-col-reverse lg:flex-row gap-6 sm:p-4 text-gray-900 dark:text-zinc-100 max-w-6xl mx-auto">
       {/* Left: Comments / Chatbox */}
       <div className="w-full lg:w-2/3">
-        <div className="p-5 rounded-md  border border-gray-300 dark:border-zinc-800  flex flex-col lg:h-[80vh]">
+        <div className="p-5 rounded-md border border-gray-300 dark:border-zinc-800 flex flex-col lg:h-[80vh]">
           <h2 className="text-base font-semibold flex items-center gap-2 mb-4 text-gray-900 dark:text-white">
             <MessageCircle className="size-5" /> Task Discussion (
             {comments.length})
@@ -112,17 +132,13 @@ const TaskDetails = () => {
                   <div
                     key={comment.id}
                     className={`sm:max-w-[80%] p-3 rounded-md border border-gray-300 dark:border-zinc-700 ${
-                      comment.user?.clerkId === clerkUser?.id
+                      comment.user?.id === currentUser?.id
                         ? "ml-auto bg-blue-50 dark:bg-blue-900/20"
                         : "mr-auto bg-white dark:bg-zinc-800"
                     }`}
                   >
                     <div className="flex items-center gap-2 mb-1 text-sm">
-                      <img
-                        src={comment.user?.avatarUrl || "/default-avatar.png"} // Check if it's image or imageUrl
-                        alt="avatar"
-                        className="size-5 rounded-full"
-                      />
+                      <UserAvatar user={comment.user} />
                       <span className="font-medium text-gray-900 dark:text-white">
                         {comment.user?.name || "Anonymous"}
                       </span>
@@ -194,18 +210,16 @@ const TaskDetails = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-700 dark:text-zinc-300">
             <div className="flex items-center gap-2">
-              <img
-                src={task.assignee?.image}
-                className="size-5 rounded-full"
-                alt="avatar"
-              />
+              <UserAvatar user={task.assignee} />
               {task.assignee?.name || "Unassigned"}
             </div>
             <div className="flex items-center gap-2">
               <CalendarIcon className="size-4 text-gray-500 dark:text-zinc-500" />
-              {project.startDate
-                ? format(new Date(project.startDate), "dd MMM yyyy")
-                : "N/A"}
+              {task.dueDate
+                ? format(new Date(task.dueDate), "dd MMM yyyy")
+                : project?.startDate
+                  ? format(new Date(project.startDate), "dd MMM yyyy")
+                  : "N/A"}
             </div>
           </div>
         </div>
@@ -215,7 +229,6 @@ const TaskDetails = () => {
           <div className="p-4 rounded-md bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-gray-300 dark:border-zinc-800 ">
             <p className="text-xl font-medium mb-4">Project Details</p>
             <h2 className="text-gray-900 dark:text-zinc-100 flex items-center gap-2">
-              {" "}
               <PenIcon className="size-4" /> {project.name}
             </h2>
             <p className="text-xs mt-3">
@@ -227,7 +240,7 @@ const TaskDetails = () => {
             <div className="flex flex-wrap gap-4 text-sm text-gray-500 dark:text-zinc-400 mt-3">
               <span>Status: {project.status}</span>
               <span>Priority: {project.priority}</span>
-              <span>Progress: {project.progress}%</span>
+              <span>Progress: {project.progress || 0}%</span>
             </div>
           </div>
         )}

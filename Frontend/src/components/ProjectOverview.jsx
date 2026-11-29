@@ -63,10 +63,10 @@ const ProjectOverview = () => {
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2 ml-4">
-                                        <span className={`text-xs px-2 py-1 rounded ${statusColors[project.status]}`}>
-                                            {project.status.replace('_', ' ').replaceAll(/\b\w/g, c => c.toUpperCase())}
+                                        <span className={`text-xs px-2 py-1 rounded ${statusColors[project.status] || ""}`}>
+                                            {project.status?.replace('_', ' ').replaceAll(/\b\w/g, c => c.toUpperCase())}
                                         </span>
-                                        <div className={`w-2 h-2 rounded-full border-2 ${priorityColors[project.priority]}`} />
+                                        <div className={`w-2 h-2 rounded-full border-2 ${priorityColors[project.priority] || "border-zinc-300"}`} />
                                     </div>
                                 </div>
 
@@ -78,10 +78,10 @@ const ProjectOverview = () => {
                                                 {project.members.length} members
                                             </div>
                                         )}
-                                        {project.end_date && (
+                                        {project.endDate && (
                                             <div className="flex items-center gap-1">
                                                 <Calendar className="w-3 h-3" />
-                                                {format(new Date(project.end_date), "MMM d, yyyy")}
+                                                {format(new Date(project.endDate), "MMM d, yyyy")}
                                             </div>
                                         )}
                                     </div>

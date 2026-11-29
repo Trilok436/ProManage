@@ -1,10 +1,12 @@
-import { useUser } from "@clerk/clerk-react";
 import { FolderOpen, CheckCircle, Users, AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { isBefore, startOfDay } from "date-fns";
 import { api } from "../hooks/useAxios";
+import { useAuth } from "../context/AuthContext";
+
 export default function StatsGrid() {
-  const { user, isLoaded } = useUser();
+  const { user } = useAuth();
   const currentWorkspace = useSelector(
     (state) => state?.workspace?.currentWorkspace || null,
   );
@@ -22,7 +24,7 @@ export default function StatsGrid() {
       icon: FolderOpen,
       title: "Total Projects",
       value: stats.totalProjects,
-      subtitle: `projects in ${currentWorkspace?.name}`,
+      subtitle: `projects in ${currentWorkspace?.name || "workspace"}`,
       bgColor: "bg-blue-500/10",
       textColor: "text-blue-500",
     },
@@ -57,30 +59,26 @@ export default function StatsGrid() {
       if (!currentWorkspace?.id || !user?.id) return;
 
       try {
-        // 1. Fetch the project stats from your Java StatController
         const statsRes = await api.get(
           `/stats/workspace/${currentWorkspace.id}`,
         );
-
-        // 2. Fetch the tasks to calculate "My Tasks" and "Overdue"
         const tasksRes = await api.get(
           `/tasks/workspace/${currentWorkspace.id}`,
         );
         const allTasks = tasksRes.data;
+        const todayStart = startOfDay(new Date());
 
         setStats((prev) => ({
           ...prev,
-          // Use the data exactly as your Java Map.of returns it
           totalProjects: statsRes.data.totalProjects || 0,
           completedProjects: statsRes.data.completedProjects || 0,
-
-          // Calculate these from the fresh task list
-          myTasks: allTasks.filter((t) => t.assignee?.clerkId === user.id)
-            .length,
+          myTasks: allTasks.filter(
+            (t) => t.assignee?.id === user.id || t.assignee?.email === user.email,
+          ).length,
           overdueIssues: allTasks.filter(
             (t) =>
               t.dueDate &&
-              new Date(t.dueDate) < new Date() &&
+              isBefore(new Date(`${t.dueDate}T00:00:00`), todayStart) &&
               t.status !== "DONE",
           ).length,
         }));
@@ -90,7 +88,7 @@ export default function StatsGrid() {
     };
 
     fetchStats();
-  }, [currentWorkspace?.id, user?.id]);
+  }, [currentWorkspace?.id, user?.id, user?.email]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 my-9">

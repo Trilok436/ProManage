@@ -1,10 +1,32 @@
 import { useEffect, useState } from "react";
-import { UsersIcon, Search, UserPlus, Shield, Activity } from "lucide-react";
+import { UsersIcon, Search, UserPlus, Shield, Activity, Trash2 } from "lucide-react";
 import InviteMemberDialog from "../components/InviteMemberDialog";
 import { useSelector } from "react-redux";
+import toast from "react-hot-toast";
 import { api } from "../hooks/useAxios";
+import { useAuth } from "../context/AuthContext";
+
+const MemberAvatar = ({ user, sizeClass = "size-7" }) => {
+  if (user?.avatarUrl) {
+    return (
+      <img
+        src={user.avatarUrl}
+        alt={user.name || "Member"}
+        className={`${sizeClass} rounded-full object-cover bg-gray-200 dark:bg-zinc-800`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`${sizeClass} rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-semibold`}
+    >
+      {(user?.name?.[0] || user?.email?.[0] || "U").toUpperCase()}
+    </div>
+  );
+};
 
 const Team = () => {
+  const { user: currentUser } = useAuth();
   const [tasks, setTasks] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -14,35 +36,57 @@ const Team = () => {
   );
   const projects = currentWorkspace?.projects || [];
 
+  const currentMember = users.find((m) => m.user?.id === currentUser?.id);
+  const isWorkspaceAdmin =
+    currentMember?.role === "ADMIN" ||
+    currentWorkspace?.owner?.id === currentUser?.id;
+
   const filteredUsers = users.filter(
-    (user) =>
-      user?.user?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user?.user?.email?.toLowerCase().includes(searchTerm.toLowerCase()),
+    (member) =>
+      member?.user?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      member?.user?.email?.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
-  useEffect(() => {
+  const loadTeamData = async () => {
     if (!currentWorkspace?.id) return;
+    try {
+      const [membersRes, tasksRes] = await Promise.all([
+        api.get(`/workspaces/${currentWorkspace.id}/members`),
+        api.get(`/tasks/workspace/${currentWorkspace.id}`),
+      ]);
+      setUsers(membersRes.data);
+      setTasks(tasksRes.data);
+    } catch (err) {
+      console.error("Error loading team data:", err);
+    }
+  };
 
-    const loadTeamData = async () => {
-      try {
-        // 1. Fetch Fresh Members (ensures we have latest roles/images)
-        const membersRes = await api.get(
-          `/workspaces/${currentWorkspace.id}/members`,
-        );
-        setUsers(membersRes.data);
-
-        // 2. Fetch Workspace Tasks
-        const tasksRes = await api.get(
-          `/tasks/workspace/${currentWorkspace.id}`,
-        );
-        setTasks(tasksRes.data);
-      } catch (err) {
-        console.error("Error loading team data:", err);
-      }
-    };
-
+  useEffect(() => {
     loadTeamData();
   }, [currentWorkspace?.id]);
+
+  const handleRoleChange = async (memberId, newRole) => {
+    try {
+      await api.put(`/workspaces/${currentWorkspace.id}/members/${memberId}/role`, {
+        role: newRole,
+      });
+      toast.success("Member role updated");
+      await loadTeamData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update role");
+    }
+  };
+
+  const handleRemoveMember = async (memberId) => {
+    if (!window.confirm("Remove this member from the workspace?")) return;
+    try {
+      await api.delete(`/workspaces/${currentWorkspace.id}/members/${memberId}`);
+      toast.success("Member removed");
+      await loadTeamData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to remove member");
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -53,15 +97,17 @@ const Team = () => {
             Team
           </h1>
           <p className="text-gray-500 dark:text-zinc-400 text-sm">
-            Manage team members and their contributions
+            Manage team members and their roles
           </p>
         </div>
-        <button
-          onClick={() => setIsDialogOpen(true)}
-          className="flex items-center px-5 py-2 rounded text-sm bg-gradient-to-br from-blue-500 to-blue-600 hover:opacity-90 text-white transition"
-        >
-          <UserPlus className="w-4 h-4 mr-2" /> Invite Member
-        </button>
+        {isWorkspaceAdmin && (
+          <button
+            onClick={() => setIsDialogOpen(true)}
+            className="flex items-center px-5 py-2 rounded text-sm bg-gradient-to-br from-blue-500 to-blue-600 hover:opacity-90 text-white transition"
+          >
+            <UserPlus className="w-4 h-4 mr-2" /> Invite Member
+          </button>
+        )}
         <InviteMemberDialog
           isDialogOpen={isDialogOpen}
           setIsDialogOpen={setIsDialogOpen}
@@ -171,75 +217,102 @@ const Team = () => {
                     <th className="px-6 py-2.5 text-left font-medium text-sm">
                       Role
                     </th>
+                    {isWorkspaceAdmin && (
+                      <th className="px-6 py-2.5 text-right font-medium text-sm">
+                        Actions
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-zinc-800">
-                  {filteredUsers.map((user) => (
-                    <tr
-                      key={user.id}
-                      className="hover:bg-gray-50 dark:hover:bg-zinc-800/50 transition-colors"
-                    >
-                      <td className="px-6 py-2.5 whitespace-nowrap flex items-center gap-3">
-                        <img
-                          src={user.user.image}
-                          alt={user.user.name}
-                          className="size-7 rounded-full bg-gray-200 dark:bg-zinc-800"
-                        />
-                        <span className="text-sm text-zinc-800 dark:text-white truncate">
-                          {user.user?.name || "Unknown User"}
-                        </span>
-                      </td>
-                      <td className="px-6 py-2.5 whitespace-nowrap text-sm text-gray-500 dark:text-zinc-400">
-                        {user.user.email}
-                      </td>
-                      <td className="px-6 py-2.5 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-1 text-xs rounded-md ${
-                            user.role === "ADMIN"
-                              ? "bg-purple-100 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400"
-                              : "bg-gray-200 dark:bg-zinc-700 text-gray-700 dark:text-zinc-300"
-                          }`}
-                        >
-                          {user.role || "User"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredUsers.map((member) => {
+                    const isOwner =
+                      currentWorkspace?.owner?.id === member.user?.id;
+                    return (
+                      <tr
+                        key={member.id}
+                        className="hover:bg-gray-50 dark:hover:bg-zinc-800/50 transition-colors"
+                      >
+                        <td className="px-6 py-2.5 whitespace-nowrap flex items-center gap-3">
+                          <MemberAvatar user={member.user} />
+                          <span className="text-sm text-zinc-800 dark:text-white truncate">
+                            {member.user?.name || "Unknown User"}
+                          </span>
+                        </td>
+                        <td className="px-6 py-2.5 whitespace-nowrap text-sm text-gray-500 dark:text-zinc-400">
+                          {member.user?.email}
+                        </td>
+                        <td className="px-6 py-2.5 whitespace-nowrap">
+                          {isWorkspaceAdmin && !isOwner ? (
+                            <select
+                              value={member.role}
+                              onChange={(e) =>
+                                handleRoleChange(member.id, e.target.value)
+                              }
+                              className="px-2 py-1 text-xs rounded-md border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                            >
+                              <option value="MEMBER">MEMBER</option>
+                              <option value="ADMIN">ADMIN</option>
+                            </select>
+                          ) : (
+                            <span
+                              className={`px-2 py-1 text-xs rounded-md ${
+                                member.role === "ADMIN"
+                                  ? "bg-purple-100 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400"
+                                  : "bg-gray-200 dark:bg-zinc-700 text-gray-700 dark:text-zinc-300"
+                              }`}
+                            >
+                              {member.role || "MEMBER"}
+                            </span>
+                          )}
+                        </td>
+                        {isWorkspaceAdmin && (
+                          <td className="px-6 py-2.5 whitespace-nowrap text-right">
+                            {!isOwner && (
+                              <button
+                                onClick={() => handleRemoveMember(member.id)}
+                                className="text-red-500 hover:text-red-700 p-1 rounded"
+                                title="Remove member"
+                              >
+                                <Trash2 className="size-4" />
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             {/* Mobile Cards */}
             <div className="sm:hidden space-y-3">
-              {filteredUsers.map((user) => (
+              {filteredUsers.map((member) => (
                 <div
-                  key={user.id}
+                  key={member.id}
                   className="p-4 border border-gray-200 dark:border-zinc-800 rounded-md bg-white dark:bg-zinc-900"
                 >
                   <div className="flex items-center gap-3 mb-2">
-                    <img
-                      src={user.user.image}
-                      alt={user.user.name}
-                      className="size-9 rounded-full bg-gray-200 dark:bg-zinc-800"
-                    />
+                    <MemberAvatar user={member.user} sizeClass="size-9" />
                     <div>
                       <p className="font-medium text-gray-900 dark:text-white">
-                        {user.user?.name || "Unknown User"}
+                        {member.user?.name || "Unknown User"}
                       </p>
                       <p className="text-sm text-gray-500 dark:text-zinc-400">
-                        {user.user.email}
+                        {member.user?.email}
                       </p>
                     </div>
                   </div>
                   <div>
                     <span
                       className={`px-2 py-1 text-xs rounded-md ${
-                        user.role === "ADMIN"
+                        member.role === "ADMIN"
                           ? "bg-purple-100 dark:bg-purple-500/20 text-purple-500 dark:text-purple-400"
                           : "bg-gray-200 dark:bg-zinc-700 text-gray-700 dark:text-zinc-300"
                       }`}
                     >
-                      {user.role || "User"}
+                      {member.role || "MEMBER"}
                     </span>
                   </div>
                 </div>

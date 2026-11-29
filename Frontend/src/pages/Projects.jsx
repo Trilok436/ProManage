@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Plus, Search, FolderOpen } from "lucide-react";
+import toast from "react-hot-toast";
 import { api } from "../hooks/useAxios";
 import ProjectCard from "../components/ProjectCard";
 import CreateProjectDialog from "../components/CreateProjectDialog";
@@ -10,17 +11,24 @@ export default function Projects() {
   const currentWorkspace = useSelector(
     (state) => state.workspace.currentWorkspace,
   );
-  const loadProjects = async () => {
-    if (!currentWorkspace?.id) return;
 
-    const res = await api.get(`/projects/workspace/${currentWorkspace.id}`);
+  const loadProjects = useCallback(async () => {
+    if (!currentWorkspace?.id) {
+      setProjects([]);
+      return;
+    }
 
-    setProjects(res.data);
-  };
+    try {
+      const res = await api.get(`/projects/workspace/${currentWorkspace.id}`);
+      setProjects(res.data);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to load projects");
+    }
+  }, [currentWorkspace?.id]);
 
   useEffect(() => {
     loadProjects();
-  }, [currentWorkspace]);
+  }, [loadProjects]);
 
   const [filteredProjects, setFilteredProjects] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -29,17 +37,14 @@ export default function Projects() {
     status: "ALL",
     priority: "ALL",
   });
-  useEffect(() => {
-    filterProjects();
-  }, [projects, searchTerm, filters]);
 
-  const filterProjects = () => {
+  useEffect(() => {
     let filtered = projects;
 
     if (searchTerm) {
       filtered = filtered.filter(
         (project) =>
-          project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          project.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           project.description?.toLowerCase().includes(searchTerm.toLowerCase()),
       );
     }
@@ -57,7 +62,7 @@ export default function Projects() {
     }
 
     setFilteredProjects(filtered);
-  };
+  }, [projects, searchTerm, filters]);
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -65,12 +70,10 @@ export default function Projects() {
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 dark:text-white mb-1">
-            {" "}
-            Projects{" "}
+            Projects
           </h1>
           <p className="text-gray-500 dark:text-zinc-400 text-sm">
-            {" "}
-            Manage and track your projects{" "}
+            Manage and track your projects
           </p>
         </div>
         <button

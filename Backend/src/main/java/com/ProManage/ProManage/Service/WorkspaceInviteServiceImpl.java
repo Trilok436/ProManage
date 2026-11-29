@@ -4,33 +4,42 @@ import com.ProManage.ProManage.Entity.User;
 import com.ProManage.ProManage.Entity.Workspace;
 import com.ProManage.ProManage.Entity.WorkspaceInvitation;
 import com.ProManage.ProManage.Entity.WorkspaceMember;
+import com.ProManage.ProManage.Enums.InvitaionStatus;
 import com.ProManage.ProManage.Enums.Role;
+import com.ProManage.ProManage.Exception.ResourceNotFoundException;
 import com.ProManage.ProManage.Repository.UserRepository;
 import com.ProManage.ProManage.Repository.WorkspaceInvitaionRepository;
 import com.ProManage.ProManage.Repository.WorkspaceMemberRepository;
 import com.ProManage.ProManage.Repository.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import com.ProManage.ProManage.Enums.InvitaionStatus;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+public class WorkspaceInviteServiceImpl implements WorkspaceInviteService {
 
-public class WorkspaceInviteServiceImpl implements WorkspaceInviteService{
     private final WorkspaceRepository workspaceRepo;
     private final WorkspaceInvitaionRepository inviteRepo;
+    private final WorkspaceMemberRepository memberRepo;
+    private final UserRepository userRepo;
 
+    @Override
     public WorkspaceInvitation invite(Long workspaceId, String email, String role) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email is required");
+        }
+        String normalizedEmail = email.trim().toLowerCase();
+
+        Role parsedRole = parseRole(role);
 
         Workspace workspace = workspaceRepo.findById(workspaceId)
-                .orElseThrow();
+                .orElseThrow(() -> new ResourceNotFoundException("Workspace not found: " + workspaceId));
 
         WorkspaceInvitation invitation = WorkspaceInvitation.builder()
-                .email(email)
-                .role(role)
+                .email(normalizedEmail)
+                .role(parsedRole.name())
                 .workspace(workspace)
                 .status(InvitaionStatus.PENDING)
                 .build();
@@ -40,40 +49,45 @@ public class WorkspaceInviteServiceImpl implements WorkspaceInviteService{
 
     @Override
     public WorkspaceInvitation getInviteById(Long inviteId) {
-        return inviteRepo.findById(inviteId).orElseThrow(() -> new RuntimeException("Invitaion Not Found For Id : "+ inviteId));
+        return inviteRepo.findById(inviteId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found for id: " + inviteId));
     }
 
-    // Inject the WorkspaceMemberRepository at the top
-    private final WorkspaceMemberRepository memberRepo;
-    private final UserRepository userRepo; // You'll need this to find the person
-
     @Override
-    @Transactional // Always use Transactional when modifying multiple tables
-    public void completeInvitation(WorkspaceInvitation invite, String clerkId) {
-        // Find the user by Clerk ID (the person currently clicking the link)
-        User user = userRepo.findByClerkId(clerkId)
-                .orElseThrow(() -> new RuntimeException("User not found in database. Ensure sync is complete."));
+    @Transactional
+    public void completeInvitation(WorkspaceInvitation invite, Long userId) {
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        // Verify email matches the invitation
         if (!invite.getEmail().equalsIgnoreCase(user.getEmail())) {
-            throw new RuntimeException("This invitation was intended for " + invite.getEmail());
+            throw new AccessDeniedException("This invitation was intended for " + invite.getEmail());
         }
 
-        // Convert role string (e.g., "org:admin") to Enum (ADMIN)
-        String roleStr = invite.getRole().replace("org:", "").toUpperCase();
-        Role roleEnum = Role.valueOf(roleStr);
+        if (!memberRepo.existsByWorkspaceIdAndUserId(invite.getWorkspace().getId(), user.getId())) {
+            Role roleEnum = parseRole(invite.getRole());
 
-        // Create the membership
-        WorkspaceMember membership = WorkspaceMember.builder()
-                .workspace(invite.getWorkspace())
-                .user(user)
-                .role(roleEnum)
-                .build();
+            WorkspaceMember membership = WorkspaceMember.builder()
+                    .workspace(invite.getWorkspace())
+                    .user(user)
+                    .role(roleEnum)
+                    .build();
 
-        memberRepo.save(membership);
+            memberRepo.save(membership);
+        }
 
-        // Update and save invite status
         invite.setStatus(InvitaionStatus.ACCEPTED);
         inviteRepo.save(invite);
+    }
+
+    private Role parseRole(String role) {
+        if (role == null || role.isBlank()) {
+            return Role.MEMBER;
+        }
+        String cleaned = role.replace("org:", "").trim().toUpperCase();
+        try {
+            return Role.valueOf(cleaned);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid workspace role: " + role);
+        }
     }
 }

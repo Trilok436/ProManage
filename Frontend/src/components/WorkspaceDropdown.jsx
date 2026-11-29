@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Check, Plus } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
-import { setWorkspaces, setCurrentWorkspace } from "../features/workspaceSlice";
+import { setCurrentWorkspace } from "../features/workspaceSlice";
 import { api } from "../hooks/useAxios";
 import { useNavigate } from "react-router-dom";
 import CreateWorkspaceDialog from "./CreateWorkspaceDialog";
+import { assets } from "../assets/assets";
 
 function WorkspaceDropdown() {
   const { workspaces } = useSelector((state) => state.workspace);
@@ -16,22 +17,28 @@ function WorkspaceDropdown() {
   const [openDialog, setOpenDialog] = useState(false);
 
   const dispatch = useDispatch();
-
-  const reload = async () => {
-    const res = await api.get("/workspaces");
-    dispatch(setWorkspaces(res.data));
-    dispatch(setCurrentWorkspace(res.data[0]));
-  };
-
   const navigate = useNavigate();
 
-  const onSelectWorkspace = (workspace) => {
-    dispatch(setCurrentWorkspace(workspace));
+  const onSelectWorkspace = async (workspace) => {
     setIsOpen(false);
+    try {
+      const [projectsRes, membersRes] = await Promise.all([
+        api.get(`/projects/workspace/${workspace.id}`),
+        api.get(`/workspaces/${workspace.id}/members`),
+      ]);
+      dispatch(
+        setCurrentWorkspace({
+          ...workspace,
+          projects: projectsRes.data,
+          members: membersRes.data,
+        }),
+      );
+    } catch {
+      dispatch(setCurrentWorkspace(workspace));
+    }
     navigate("/");
   };
 
-  // Close dropdown on outside click
   useEffect(() => {
     function handleClickOutside(event) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -48,11 +55,11 @@ function WorkspaceDropdown() {
         onClick={() => setIsOpen((prev) => !prev)}
         className="w-full flex items-center justify-between p-3 h-auto text-left rounded hover:bg-gray-100 dark:hover:bg-zinc-800"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <img
-            src={currentWorkspace?.image_url}
-            alt={currentWorkspace?.name}
-            className="w-8 h-8 rounded shadow"
+            src={currentWorkspace?.image_url || assets.workspace_img_default}
+            alt={currentWorkspace?.name || "Workspace"}
+            className="w-8 h-8 rounded shadow flex-shrink-0"
           />
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-gray-800 dark:text-white text-sm truncate">
@@ -79,16 +86,13 @@ function WorkspaceDropdown() {
                 className="flex items-center gap-3 p-2 cursor-pointer rounded hover:bg-gray-100 dark:hover:bg-zinc-800"
               >
                 <img
-                  src={ws.image_url}
+                  src={ws.image_url || assets.workspace_img_default}
                   alt={ws.name}
                   className="w-6 h-6 rounded"
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-800 dark:text-white truncate">
                     {ws.name}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-zinc-400 truncate">
-                    {ws.members?.length || 0} members
                   </p>
                 </div>
                 {currentWorkspace?.id === ws.id && (
@@ -99,14 +103,12 @@ function WorkspaceDropdown() {
           </div>
 
           <hr className="border-gray-200 dark:border-zinc-700" />
-          <CreateWorkspaceDialog
-            open={openDialog}
-            setOpen={setOpenDialog}
-            refresh={reload}
-          />
 
           <div
-            onClick={() => setOpenDialog(true)}
+            onClick={() => {
+              setIsOpen(false);
+              setOpenDialog(true);
+            }}
             className="p-2 cursor-pointer rounded group hover:bg-gray-100 dark:hover:bg-zinc-800"
           >
             <p className="flex items-center text-xs gap-2 my-1 w-full text-blue-600 dark:text-blue-400 group-hover:text-blue-500 dark:group-hover:text-blue-300">
@@ -115,6 +117,8 @@ function WorkspaceDropdown() {
           </div>
         </div>
       )}
+
+      <CreateWorkspaceDialog open={openDialog} setOpen={setOpenDialog} />
     </div>
   );
 }

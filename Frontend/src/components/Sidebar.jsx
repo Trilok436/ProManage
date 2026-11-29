@@ -33,15 +33,15 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
         if (res.data.length > 0) {
           const firstWorkspace = res.data[0];
 
-          // --- FETCH PROJECTS FOR THIS WORKSPACE ---
-          const projectsRes = await api.get(
-            `/projects/workspace/${firstWorkspace.id}`,
-          );
+          const [projectsRes, membersRes] = await Promise.all([
+            api.get(`/projects/workspace/${firstWorkspace.id}`),
+            api.get(`/workspaces/${firstWorkspace.id}/members`),
+          ]);
 
-          // Create a "Full" workspace object that contains the projects
           const fullWorkspace = {
             ...firstWorkspace,
             projects: projectsRes.data,
+            members: membersRes.data,
           };
 
           dispatch(setCurrentWorkspace(fullWorkspace));
@@ -86,10 +86,13 @@ const Sidebar = ({ isSidebarOpen, setIsSidebarOpen }) => {
                 <p className="text-sm truncate">{item.name}</p>
               </NavLink>
             ))}
-            <button className="flex w-full items-center gap-3 py-2 px-4 text-gray-800 dark:text-zinc-100 cursor-pointer rounded hover:bg-gray-50 dark:hover:bg-zinc-800/60 transition-all">
+            <NavLink
+              to="/team"
+              className="flex w-full items-center gap-3 py-2 px-4 text-gray-800 dark:text-zinc-100 cursor-pointer rounded hover:bg-gray-50 dark:hover:bg-zinc-800/60 transition-all"
+            >
               <SettingsIcon size={16} />
               <p className="text-sm truncate">Settings</p>
-            </button>
+            </NavLink>
           </div>
           <MyTasksSidebar />
           <ProjectSidebar />

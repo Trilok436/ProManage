@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { api } from "../hooks/useAxios";
-import { useAuth } from "@clerk/clerk-react";
 import { useDispatch, useSelector } from "react-redux";
 import { XIcon } from "lucide-react";
-// 1. We import Redux actions to force the sidebar to update
+import toast from "react-hot-toast";
 import { setWorkspaces, setCurrentWorkspace } from "../features/workspaceSlice";
 
 const CreateProjectDialog = ({
@@ -15,13 +14,20 @@ const CreateProjectDialog = ({
   const currentWorkspace = useSelector(
     (state) => state.workspace.currentWorkspace,
   );
-  const { isLoaded } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [members, setMembers] = useState([]);
 
   useEffect(() => {
-    if (!isLoaded) return;
-    api.get("/workspaces").catch((err) => console.error(err));
-  }, [isLoaded]);
+    if (!isDialogOpen || !currentWorkspace?.id) return;
+    if (currentWorkspace.members) {
+      setMembers(currentWorkspace.members);
+      return;
+    }
+    api
+      .get(`/workspaces/${currentWorkspace.id}/members`)
+      .then((res) => setMembers(res.data))
+      .catch((err) => console.error(err));
+  }, [isDialogOpen, currentWorkspace?.id, currentWorkspace?.members]);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -50,25 +56,18 @@ const CreateProjectDialog = ({
         workspaceId: currentWorkspace.id,
       };
 
-      // 1. Create the project in the database
       await api.post("/projects", payload);
 
-      // --- THE FIX: UPDATE REDUX SO SIDEBAR SEES THE CHANGE ---
-
-      // 2. Fetch the fresh project list for this workspace
       const projectsRes = await api.get(
         `/projects/workspace/${currentWorkspace.id}`,
       );
 
-      // 3. Update the Current Workspace in Redux
-      // This immediately tells Sidebar & ProjectOverview: "Here is the new list!"
       const updatedWorkspace = {
         ...currentWorkspace,
         projects: projectsRes.data,
       };
       dispatch(setCurrentWorkspace(updatedWorkspace));
 
-      // 4. Update the global workspace list too (good practice)
       const workspacesRes = await api.get("/workspaces");
       const updatedWorkspacesList = workspacesRes.data.map((ws) =>
         ws.id === currentWorkspace.id
@@ -77,13 +76,11 @@ const CreateProjectDialog = ({
       );
       dispatch(setWorkspaces(updatedWorkspacesList));
 
-      // -------------------------------------------------------
-
-      // 5. Trigger local update if onProjectCreated was passed
       if (onProjectCreated) {
         onProjectCreated();
       }
 
+      toast.success("Project created successfully!");
       setIsDialogOpen(false);
       setFormData({
         name: "",
@@ -97,10 +94,7 @@ const CreateProjectDialog = ({
         progress: 0,
       });
     } catch (err) {
-      console.error(
-        "Failed to create project:",
-        err.response?.data || err.message,
-      );
+      toast.error(err.response?.data?.message || "Failed to create project");
     } finally {
       setIsSubmitting(false);
     }
@@ -220,10 +214,7 @@ const CreateProjectDialog = ({
                 onChange={(e) =>
                   setFormData({ ...formData, end_date: e.target.value })
                 }
-                min={
-                  formData.start_date &&
-                  new Date(formData.start_date).toISOString().split("T")[0]
-                }
+                min={formData.start_date || undefined}
                 className="w-full px-3 py-2 rounded dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 mt-1 text-zinc-900 dark:text-zinc-200 text-sm"
               />
             </div>
@@ -246,9 +237,9 @@ const CreateProjectDialog = ({
               className="w-full px-3 py-2 rounded dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 mt-1 text-zinc-900 dark:text-zinc-200 text-sm"
             >
               <option value="">No lead</option>
-              {currentWorkspace?.members?.map((member) => (
-                <option key={member.user.email} value={member.user.email}>
-                  {member.user.email}
+              {members.map((member) => (
+                <option key={member.user?.email} value={member.user?.email}>
+                  {member.user?.email}
                 </option>
               ))}
             </select>
@@ -258,6 +249,7 @@ const CreateProjectDialog = ({
           <div>
             <label className="block text-sm mb-1">Team Members</label>
             <select
+              value=""
               className="w-full px-3 py-2 rounded dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 mt-1 text-zinc-900 dark:text-zinc-200 text-sm"
               onChange={(e) => {
                 if (
@@ -272,10 +264,14 @@ const CreateProjectDialog = ({
               }}
             >
               <option value="">Add team members</option>
-              {currentWorkspace?.members
-                ?.filter((email) => !formData.team_members.includes(email))
+              {members
+                .filter(
+                  (member) =>
+                    member.user?.email &&
+                    !formData.team_members.includes(member.user.email),
+                )
                 .map((member) => (
-                  <option key={member.user.email} value={member.email}>
+                  <option key={member.user.email} value={member.user.email}>
                     {member.user.email}
                   </option>
                 ))}
@@ -313,7 +309,7 @@ const CreateProjectDialog = ({
             </button>
             <button
               disabled={isSubmitting || !currentWorkspace}
-              className="px-4 py-2 rounded bg-gradient-to-br from-blue-500 to-blue-600 text-white dark:text-zinc-200"
+              className="px-4 py-2 rounded bg-gradient-to-br from-blue-500 to-blue-600 text-white dark:text-zinc-200 disabled:opacity-50"
             >
               {isSubmitting ? "Creating..." : "Create Project"}
             </button>

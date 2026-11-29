@@ -7,10 +7,10 @@ import {
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { api } from "../hooks/useAxios";
-import { useUser } from "@clerk/clerk-react";
+import { useAuth } from "../context/AuthContext";
 
 function MyTasksSidebar() {
-  const { user, isLoaded } = useUser();
+  const { user, isLoaded } = useAuth();
   const { currentWorkspace } = useSelector((state) => state.workspace);
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [myTasks, setMyTasks] = useState([]);
@@ -30,34 +30,30 @@ function MyTasksSidebar() {
     }
   };
 
-  const fetchUserTasks = async () => {
-    if (!currentWorkspace || !isLoaded || !user) return;
-
-    try {
-      // 1. Fetch ALL tasks for the workspace in ONE call
-      const res = await api.get(`/tasks/workspace/${currentWorkspace.id}`);
-      const allTasks = res.data;
-
-      // Robust filtering
-      const my = allTasks.filter((t) => {
-        if (!t.assignee) return false;
-
-        return (
-          t.assignee.clerkId === user.id ||
-          t.assignee.id === user.id ||
-          t.assignee.email === user.primaryEmailAddress?.emailAddress
-        );
-      });
-
-      setMyTasks(my);
-    } catch (err) {
-      console.error("Sidebar Task Fetch Failed:", err);
-    }
-  };
-
   useEffect(() => {
+    const fetchUserTasks = async () => {
+      if (!currentWorkspace?.id || !isLoaded || !user) {
+        setMyTasks([]);
+        return;
+      }
+
+      try {
+        const res = await api.get(`/tasks/workspace/${currentWorkspace.id}`);
+        const allTasks = res.data;
+
+        const my = allTasks.filter((t) => {
+          if (!t.assignee) return false;
+          return t.assignee.id === user.id || t.assignee.email === user.email;
+        });
+
+        setMyTasks(my);
+      } catch (err) {
+        console.error("Sidebar Task Fetch Failed:", err);
+      }
+    };
+
     fetchUserTasks();
-  }, [currentWorkspace, user, isLoaded]);
+  }, [currentWorkspace?.id, user, isLoaded]);
 
   return (
     <div className="mt-6 px-3">
@@ -89,11 +85,11 @@ function MyTasksSidebar() {
                 No tasks assigned
               </div>
             ) : (
-              myTasks.map((task, index) => (
+              myTasks.map((task) => (
                 <Link
-                  key={index}
+                  key={task.id}
                   to={`/taskDetails?projectId=${task.project?.id || task.projectId}&taskId=${task.id}`}
-                  className="w-full rounded-lg transition-all duration-200 text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 hover:text-black dark:hover:text-white"
+                  className="w-full rounded-lg transition-all duration-200 text-gray-700 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-zinc-800 hover:text-black dark:hover:text-white block"
                 >
                   <div className="flex items-center gap-2 px-3 py-2 w-full min-w-0">
                     <div
@@ -104,7 +100,7 @@ function MyTasksSidebar() {
                         {task.title}
                       </p>
                       <p className="text-xs text-gray-500 dark:text-zinc-500 lowercase">
-                        {task.status.replace("_", " ")}
+                        {task.status?.replace("_", " ")}
                       </p>
                     </div>
                   </div>

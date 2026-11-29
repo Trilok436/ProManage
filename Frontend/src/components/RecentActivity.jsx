@@ -34,19 +34,21 @@ const RecentActivity = () => {
 
   useEffect(() => {
     const fetchActivity = async () => {
-      if (!currentWorkspace?.id) return;
+      if (!currentWorkspace?.id) {
+        setTasks([]);
+        return;
+      }
 
       try {
         const res = await api.get(`/tasks/workspace/${currentWorkspace.id}`);
 
-        // Sort by the newest first
-        const sorted = res.data.sort((a, b) => {
+        const sorted = [...res.data].sort((a, b) => {
           const dateA = new Date(a.updatedAt || a.createdAt);
           const dateB = new Date(b.updatedAt || b.createdAt);
           return dateB - dateA;
         });
 
-        setTasks(sorted.slice(0, 10)); // Show top 10 recent activities
+        setTasks(sorted.slice(0, 10));
       } catch (err) {
         console.error("Activity fetch error:", err);
       }
@@ -54,8 +56,6 @@ const RecentActivity = () => {
 
     fetchActivity();
   }, [currentWorkspace?.id]);
-
-  // ... rest of your JSX
 
   return (
     <div className="bg-white dark:bg-zinc-950 dark:bg-gradient-to-br dark:from-zinc-800/70 dark:to-zinc-900/50 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 rounded-lg transition-all overflow-hidden">
@@ -100,24 +100,24 @@ const RecentActivity = () => {
                         <span
                           className={`ml-2 px-2 py-1 rounded text-xs ${statusColors[task.status] || "bg-zinc-300 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-300"}`}
                         >
-                          {task.status.replace("_", " ")}
+                          {task.status?.replace("_", " ")}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="capitalize">
-                          {task.type.toLowerCase()}
+                          {task.type?.toLowerCase()}
                         </span>
                         {task.assignee && (
                           <div className="flex items-center gap-2">
-                            {task.assignee.image ? (
+                            {task.assignee.avatarUrl ? (
                               <img
-                                src={task.assignee.image}
-                                className="w-5 h-5 rounded-full"
+                                src={task.assignee.avatarUrl}
+                                className="w-5 h-5 rounded-full object-cover"
                                 alt="avatar"
                               />
                             ) : (
                               <div className="w-5 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full flex items-center justify-center text-[10px]">
-                                {task.assignee.name?.[0] || "U"}
+                                {task.assignee.name?.[0]?.toUpperCase() || "U"}
                               </div>
                             )}
                             <span className="truncate max-w-[100px]">

@@ -1,23 +1,30 @@
 package com.ProManage.ProManage.Config;
 
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.Arrays;
+
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
+    @Value("${app.cors.allowed-origins:http://localhost:5173,https://pro-manage-frontend-liard.vercel.app}")
+    private String allowedOrigins;
+
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/**") // Apply to all endpoints
-                .allowedOrigins(
-                        "http://localhost:5173", // For local testing
-                        "http://pro-manage-frontend-liard.vercel.app" // PASTE YOUR VERCEL URL HERE
-                )
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        String[] origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
+
+        registry.addMapping("/**")
+                .allowedOrigins(origins)
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
-                .allowCredentials(true) // Required for Clerk/Auth headers
-                .maxAge(3600); // Cache the CORS response for 1 hour
+                .allowCredentials(true)
+                .maxAge(3600);
     }
 }

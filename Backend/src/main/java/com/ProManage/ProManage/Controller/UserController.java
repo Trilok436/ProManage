@@ -1,13 +1,15 @@
 package com.ProManage.ProManage.Controller;
 
+import com.ProManage.ProManage.Dto.AuthDtos;
 import com.ProManage.ProManage.Entity.User;
 import com.ProManage.ProManage.Repository.UserRepository;
+import com.ProManage.ProManage.Security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
@@ -16,38 +18,27 @@ public class UserController {
 
     private final UserRepository userRepository;
 
-    @PostMapping("/sync")
-    public User syncUser(@AuthenticationPrincipal Jwt jwt) {
-        System.out.println("DEBUG - ALL CLAIMS: "+ jwt.getClaims());
-        String clerkId = jwt.getSubject();
-        String email = jwt.getClaimAsString("email");
-        String name = jwt.getClaimAsString("name");
-        String photoUrl = jwt.getClaimAsString("imageUrl");
-        System.out.println("PhotoUrl " + photoUrl);
-        System.out.println("email "+email);
-        System.out.println("Name "+name);
-        if (email == null) {
-            throw new RuntimeException("Email claim is missing from JWT. Check Clerk Dashboard Settings.");
+    @GetMapping("/me")
+    public AuthDtos.UserResponse getCurrentUser(@AuthenticationPrincipal CustomUserDetails principal) {
+        return AuthDtos.UserResponse.from(principal.getUser());
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<?> updateCurrentUser(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestBody Map<String, String> body
+    ) {
+        User user = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        if (body.containsKey("name") && body.get("name") != null && !body.get("name").isBlank()) {
+            user.setName(body.get("name").trim());
+        }
+        if (body.containsKey("avatarUrl")) {
+            user.setAvatarUrl(body.get("avatarUrl"));
         }
 
-
-        return userRepository.findByClerkId(clerkId)
-                .map(existingUser -> {
-                    // Update if the existing record has NULL values
-                    if (existingUser.getEmail() == null && email != null) {
-                        existingUser.setEmail(email);
-                        existingUser.setName(name);
-                        return userRepository.save(existingUser);
-                    }
-                    if (existingUser.getName() == null) existingUser.setName(name);
-                    return userRepository.save(existingUser);
-                })
-                .orElseGet(() -> userRepository.save(
-                        User.builder()
-                                .clerkId(clerkId)
-                                .email(email)
-                                .name(name)
-                                .build()
-                ));
+        User saved = userRepository.save(user);
+        return ResponseEntity.ok(AuthDtos.UserResponse.from(saved));
     }
 }

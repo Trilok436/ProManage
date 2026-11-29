@@ -4,12 +4,14 @@ import com.ProManage.ProManage.Entity.User;
 import com.ProManage.ProManage.Entity.Workspace;
 import com.ProManage.ProManage.Entity.WorkspaceMember;
 import com.ProManage.ProManage.Enums.Role;
+import com.ProManage.ProManage.Exception.ResourceNotFoundException;
 import com.ProManage.ProManage.Repository.UserRepository;
 import com.ProManage.ProManage.Repository.WorkspaceMemberRepository;
 import com.ProManage.ProManage.Repository.WorkspaceRepository;
+import com.ProManage.ProManage.Security.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,14 +26,22 @@ public class WorkspaceController {
     private final UserRepository userRepo;
 
     @PostMapping
-    public Workspace createWorkspace(@AuthenticationPrincipal Jwt jwt,
-                                     @RequestBody Map<String, String> body) {
+    @Transactional
+    public Workspace createWorkspace(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestBody Map<String, String> body
+    ) {
+        String name = body.get("name");
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Workspace name is required");
+        }
 
-        User user = userRepo.findByClerkId(jwt.getSubject()).orElseThrow();
+        User user = userRepo.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         Workspace ws = workspaceRepo.save(
                 Workspace.builder()
-                        .name(body.get("name"))
+                        .name(name.trim())
                         .owner(user)
                         .build()
         );
@@ -48,8 +58,9 @@ public class WorkspaceController {
     }
 
     @GetMapping
-    public List<Workspace> myWorkspaces(@AuthenticationPrincipal Jwt jwt) {
-        User user = userRepo.findByClerkId(jwt.getSubject()).orElseThrow();
+    public List<Workspace> myWorkspaces(@AuthenticationPrincipal CustomUserDetails principal) {
+        User user = userRepo.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return memberRepo.findByUser(user)
                 .stream()
                 .map(WorkspaceMember::getWorkspace)

@@ -1,27 +1,41 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Clock, AlertTriangle, User } from "lucide-react";
 import { useSelector } from "react-redux";
-import { useUser } from "@clerk/clerk-react";
+import { isBefore, startOfDay } from "date-fns";
 import { api } from "../hooks/useAxios";
+import { useAuth } from "../context/AuthContext";
 
 export default function TasksSummary() {
   const { currentWorkspace } = useSelector((state) => state.workspace);
-  const { user } = useUser();
+  const { user } = useAuth();
   const [tasks, setTasks] = useState([]);
 
   useEffect(() => {
     const fetchTasks = async () => {
-      if (!currentWorkspace?.id) return;
-      const res = await api.get(`/tasks/workspace/${currentWorkspace.id}`);
-      setTasks(res.data);
+      if (!currentWorkspace?.id) {
+        setTasks([]);
+        return;
+      }
+      try {
+        const res = await api.get(`/tasks/workspace/${currentWorkspace.id}`);
+        setTasks(res.data);
+      } catch (err) {
+        console.error("Failed to load task summary:", err);
+      }
     };
     fetchTasks();
   }, [currentWorkspace?.id]);
 
-  // Updated Filters
-  const myTasks = tasks.filter((t) => t.assignee?.clerkId === user?.id);
+  const todayStart = startOfDay(new Date());
+
+  const myTasks = tasks.filter(
+    (t) => t.assignee?.id === user?.id || t.assignee?.email === user?.email,
+  );
   const overdueTasks = tasks.filter(
-    (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "DONE",
+    (t) =>
+      t.dueDate &&
+      isBefore(new Date(`${t.dueDate}T00:00:00`), todayStart) &&
+      t.status !== "DONE",
   );
   const inProgressIssues = tasks.filter((t) => t.status === "IN_PROGRESS");
 
