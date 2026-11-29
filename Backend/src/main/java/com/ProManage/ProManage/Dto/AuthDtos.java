@@ -77,4 +77,25 @@ public class AuthDtos {
         private String token;
         private UserResponse user;
     }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ForgotPasswordRequest {
+        @NotBlank(message = "Email is required")
+        @Email(message = "Please enter a valid email address")
+        private String email;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ResetPasswordRequest {
+        @NotBlank(message = "Reset token is required")
+        private String token;
+
+        @NotBlank(message = "New password is required")
+        @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters")
+        private String newPassword;
+    }
 }
